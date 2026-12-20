@@ -1,0 +1,17 @@
+{
+  "name": "build-bd-qa-showcase",
+  "version": "1.0.0",
+  "description": "Public black-box Playwright JS QA suite & GitHub Actions CI for Build BD Marketplace",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0"
+  }
+}
