@@ -32,7 +32,84 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Wake Render
-        run: curl -sf --retry 10 --retry-delay 5 --retry-all-errors https://build-bd-marketplace.onrender.com/api/health
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BASE_URL="https://build-bd-marketplace.onrender.com"
+          HEALTH_URL="${BASE_URL}/api/health"
+          APP_URL="${BASE_URL}/app/"
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          MAX_ATTEMPTS=30
+          SLEEP_SECONDS=5
+
+          HDR_FILE="$(mktemp)"
+          BODY_FILE="$(mktemp)"
+          trap 'rm -f "$HDR_FILE" "$BODY_FILE"' EXIT
+
+          LAST_URL="$HEALTH_URL"
+          LAST_CODE="000"
+          LAST_CURL_RC=0
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            : > "$HDR_FILE"
+            : > "$BODY_FILE"
+            LAST_URL="$HEALTH_URL"
+            LAST_CURL_RC=0
+            http_code="$(curl -sS \
+              -D "$HDR_FILE" \
+              -o "$BODY_FILE" \
+              -w '%{http_code}' \
+              --connect-timeout 10 \
+              --max-time 20 \
+              -H "User-Agent: ${UA}" \
+              -H "Accept: application/json" \
+              "$HEALTH_URL" || LAST_CURL_RC=$?)"
+            http_code="${http_code:-000}"
+            LAST_CODE="$http_code"
+
+            if [ "$LAST_CURL_RC" -eq 0 ] && [ "$http_code" = "200" ] && grep -Eq '"online"[[:space:]]*:[[:space:]]*true' "$BODY_FILE"; then
+              echo "Attempt ${attempt}/${MAX_ATTEMPTS}: /api/health HTTP 200 (online:true). Checking /app/..."
+              : > "$HDR_FILE"
+              : > "$BODY_FILE"
+              LAST_URL="$APP_URL"
+              LAST_CURL_RC=0
+              app_code="$(curl -sS \
+                -D "$HDR_FILE" \
+                -o "$BODY_FILE" \
+                -w '%{http_code}' \
+                --connect-timeout 10 \
+                --max-time 20 \
+                -H "User-Agent: ${UA}" \
+                -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" \
+                "$APP_URL" || LAST_CURL_RC=$?)"
+              app_code="${app_code:-000}"
+              LAST_CODE="$app_code"
+
+              if [ "$LAST_CURL_RC" -eq 0 ] && [ "$app_code" = "200" ]; then
+                echo "Attempt ${attempt}/${MAX_ATTEMPTS}: /app/ HTTP 200. Target is ready."
+                exit 0
+              fi
+              echo "Attempt ${attempt}/${MAX_ATTEMPTS}: /app/ returned HTTP ${app_code} (curl rc=${LAST_CURL_RC})."
+            else
+              echo "Attempt ${attempt}/${MAX_ATTEMPTS}: /api/health returned HTTP ${http_code} (curl rc=${LAST_CURL_RC})."
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
+              sleep "$SLEEP_SECONDS"
+            fi
+          done
+
+          echo "::error::Target failed readiness check after ${MAX_ATTEMPTS} attempts (last: ${LAST_URL} HTTP ${LAST_CODE}, curl rc=${LAST_CURL_RC})."
+          echo "--- Last response headers ---"
+          cat "$HDR_FILE" || true
+          echo "--- Last response body (first 300 bytes) ---"
+          head -c 300 "$BODY_FILE" || true
+          echo ""
+          if grep -iqE '^cf-mitigated:[[:space:]]*challenge' "$HDR_FILE" || [ "$LAST_CODE" = "403" ]; then
+            echo "::warning::HTTP 403 / Cloudflare challenge detected on runner IP. Consider Cloudflare WAF/skip rule for /api/health and /app/ or testing against a staging bypass."
+          fi
+          exit 1
 
       - name: Run Playwright QA suite against live deployment
         run: npx playwright test

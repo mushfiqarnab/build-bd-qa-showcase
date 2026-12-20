@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import {
-  APP_ENTRY_PATH,
   PROTECTED_GET_ENDPOINTS,
   POST_JSON_ENDPOINT,
   REQUEST_TIMEOUT_MS,

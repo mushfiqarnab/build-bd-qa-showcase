@@ -17,7 +17,9 @@ test.describe('Fault Injection & Graceful Degradation (Network Interception)', (
       });
     });
 
-    await page.goto(APP_ENTRY_PATH, { waitUntil: 'load' });
+    const response = await page.goto(APP_ENTRY_PATH, { waitUntil: 'load' });
+    expect(response).not.toBeNull();
+    expect(response.status()).toBeLessThan(400);
     await expect(page.locator('body')).toContainText(/\S+/);
 
     testInfo.annotations.push({ type: 'intercepted-api-calls', description: String(intercepted.length) });
@@ -35,7 +37,9 @@ test.describe('Fault Injection & Graceful Degradation (Network Interception)', (
       await route.abort('failed');
     });
 
-    await page.goto(APP_ENTRY_PATH, { waitUntil: 'load' });
+    const response = await page.goto(APP_ENTRY_PATH, { waitUntil: 'load' });
+    expect(response).not.toBeNull();
+    expect(response.status()).toBeLessThan(400);
     await expect(page.locator('body')).toContainText(/\S+/);
 
     testInfo.annotations.push({ type: 'aborted-api-calls', description: String(intercepted.length) });

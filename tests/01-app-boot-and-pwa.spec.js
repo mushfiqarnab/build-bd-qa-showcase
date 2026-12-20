@@ -42,7 +42,9 @@ test.describe('Build BD Marketplace — Boot, Runtime Hygiene & PWA Contract', (
 
   test('renders mobile viewport without horizontal layout overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(APP_ENTRY_PATH, { waitUntil: 'load' });
+    const response = await page.goto(APP_ENTRY_PATH, { waitUntil: 'load' });
+    expect(response).not.toBeNull();
+    expect(response.status()).toBeLessThan(400);
     await expect(page.locator('body')).toContainText(/\S+/);
 
     const overflowPx = await page.evaluate(
